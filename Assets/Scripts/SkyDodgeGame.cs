@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SkyDodge.Framework;
 using UnityEngine;
 
 namespace SkyDodge
@@ -10,13 +11,13 @@ namespace SkyDodge
 
         const float HalfWidth = 3.1f;
         const float PlayerY = -3.4f;
-        const int StartLives = 3;
 
         State state = State.Ready;
         Camera cam;
         Transform player;
         SpriteRenderer playerRenderer;
         GameHud hud;
+        GameTuning tuning;
         readonly List<Transform> hazards = new List<Transform>();
         readonly List<Transform> gems = new List<Transform>();
 
@@ -30,9 +31,19 @@ namespace SkyDodge
         float overDelay;
         Color playerColor = new Color(0.35f, 0.93f, 1f);
 
+        GameTuning Tuning
+        {
+            get
+            {
+                if (tuning == null) tuning = ScriptableObject.CreateInstance<GameTuning>();
+                return tuning;
+            }
+        }
+
         void Start()
         {
-            best = PlayerPrefs.GetInt("skydodge.best", 0);
+            tuning = Resources.Load<GameTuning>("GameTuning");
+            best = PlayerPrefs.GetInt(Tuning.bestScoreKey, 0);
             BuildWorld();
             hud = gameObject.AddComponent<GameHud>();
             hud.Build();
@@ -66,7 +77,7 @@ namespace SkyDodge
             {
                 var dot = new GameObject("Starfield", typeof(SpriteRenderer));
                 var sr = dot.GetComponent<SpriteRenderer>();
-                sr.sprite = ProceduralArt.Circle;
+                sr.sprite = ProceduralArt.Star;
                 sr.color = new Color(1, 1, 1, Random.Range(0.15f, 0.5f));
                 sr.sortingOrder = -5;
                 dot.transform.position = new Vector3(Random.Range(-4f, 4f), Random.Range(-5f, 5f), 4);
@@ -125,20 +136,21 @@ namespace SkyDodge
                 player.rotation = Quaternion.Lerp(player.rotation, Quaternion.Euler(0, 0, tilt), t);
             }
 
-            speed = 3.1f + Mathf.Min(score * 0.028f, 4.4f);
+            speed = Tuning.baseFallSpeed + Mathf.Min(score * Tuning.speedPerPoint, Tuning.maxSpeedBonus);
             scoreTimer += dt;
             if (scoreTimer >= 1f)
             {
                 scoreTimer -= 1f;
-                score++;
+                score += Tuning.pointsPerSecond;
                 hud.SetScore(score);
             }
 
             spawnTimer -= dt;
             if (spawnTimer <= 0f)
             {
-                spawnTimer = Mathf.Max(0.42f, 1.05f - score * 0.0055f) * Random.Range(0.8f, 1.2f);
-                if (Random.value < 0.24f) SpawnGem(); else SpawnHazard();
+                spawnTimer = Mathf.Max(Tuning.minimumSpawnInterval,
+                    Tuning.baseSpawnInterval - score * Tuning.spawnIntervalReductionPerPoint) * Random.Range(0.8f, 1.2f);
+                if (Random.value < Tuning.gemChance) SpawnGem(); else SpawnHazard();
             }
 
             MoveObjects(hazards, dt, true);
@@ -165,7 +177,7 @@ namespace SkyDodge
                     }
                     else
                     {
-                        score += 10;
+                        score += Tuning.gemScore;
                         hud.SetScore(score);
                         SoundFx.Coin();
                         Destroy(item.gameObject);
@@ -186,7 +198,7 @@ namespace SkyDodge
         {
             var obj = new GameObject("Meteor", typeof(SpriteRenderer));
             var sr = obj.GetComponent<SpriteRenderer>();
-            sr.sprite = ProceduralArt.Circle;
+            sr.sprite = ProceduralArt.Meteor;
             float size = Random.Range(0.48f, 0.92f);
             float heat = Random.Range(0f, 0.35f);
             sr.color = new Color(1f, 0.28f + heat, 0.24f);
@@ -212,7 +224,7 @@ namespace SkyDodge
         {
             if (invulnerable > 0f) return;
             lives--;
-            invulnerable = 1.4f;
+            invulnerable = Tuning.invulnerabilitySeconds;
             hud.SetLives(lives);
             SoundFx.Hit();
             if (lives <= 0) EndRound();
@@ -225,8 +237,8 @@ namespace SkyDodge
             hazards.Clear();
             gems.Clear();
             score = 0;
-            lives = StartLives;
-            speed = 3.1f;
+            lives = Tuning.startingLives;
+            speed = Tuning.baseFallSpeed;
             spawnTimer = 0.6f;
             scoreTimer = 0f;
             invulnerable = 1.2f;
@@ -253,7 +265,7 @@ namespace SkyDodge
             if (score > best)
             {
                 best = score;
-                PlayerPrefs.SetInt("skydodge.best", best);
+                PlayerPrefs.SetInt(Tuning.bestScoreKey, best);
                 PlayerPrefs.Save();
             }
             hud.SetGameOver(true, score, best);

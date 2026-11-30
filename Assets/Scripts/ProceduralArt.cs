@@ -2,17 +2,21 @@ using UnityEngine;
 
 namespace SkyDodge
 {
-    // All visuals are generated at runtime: no binary art assets, no import pipeline surprises.
+    // Loads the real PNG textures under Assets/Resources/Art, with procedural fallbacks.
     public static class ProceduralArt
     {
         static Sprite circle;
+        static Sprite meteor;
         static Sprite gem;
+        static Sprite star;
         static Sprite block;
         static Sprite gradient;
 
-        public static Sprite Circle { get { if (circle == null) circle = MakeCircle(); return circle; } }
-        public static Sprite Gem { get { if (gem == null) gem = MakeGem(); return gem; } }
-        public static Sprite Block { get { if (block == null) block = MakeBlock(); return block; } }
+        public static Sprite Circle { get { if (circle == null) circle = Load("ship", 64) ?? MakeCircle(); return circle; } }
+        public static Sprite Meteor { get { if (meteor == null) meteor = Load("meteor", 64) ?? MakeCircle(); return meteor; } }
+        public static Sprite Gem { get { if (gem == null) gem = Load("gem", 64) ?? MakeGem(); return gem; } }
+        public static Sprite Star { get { if (star == null) star = Load("star", 16) ?? MakeCircle(); return star; } }
+        public static Sprite Block { get { if (block == null) block = Load("block", 32) ?? MakeBlock(); return block; } }
 
         public static Sprite Background
         {
@@ -20,20 +24,37 @@ namespace SkyDodge
             {
                 if (gradient == null)
                 {
-                    var tex = new Texture2D(2, 256, TextureFormat.RGBA32, false);
-                    tex.wrapMode = TextureWrapMode.Clamp;
-                    for (int y = 0; y < 256; y++)
+                    var imported = Resources.Load<Texture2D>("Art/background");
+                    if (imported != null)
                     {
-                        float t = y / 255f;
-                        Color c = Color.Lerp(new Color(0.03f, 0.05f, 0.16f), new Color(0.09f, 0.22f, 0.42f), t);
-                        tex.SetPixel(0, y, c);
-                        tex.SetPixel(1, y, c);
+                        gradient = Sprite.Create(imported, new Rect(0, 0, imported.width, imported.height),
+                            new Vector2(0.5f, 0.5f), 100);
                     }
-                    tex.Apply();
-                    gradient = Sprite.Create(tex, new Rect(0, 0, 2, 256), new Vector2(0.5f, 0.5f), 100);
+                    else
+                    {
+                        var tex = new Texture2D(2, 256, TextureFormat.RGBA32, false);
+                        tex.wrapMode = TextureWrapMode.Clamp;
+                        for (int y = 0; y < 256; y++)
+                        {
+                            float t = y / 255f;
+                            Color c = Color.Lerp(new Color(0.03f, 0.05f, 0.16f), new Color(0.09f, 0.22f, 0.42f), t);
+                            tex.SetPixel(0, y, c);
+                            tex.SetPixel(1, y, c);
+                        }
+                        tex.Apply();
+                        gradient = Sprite.Create(tex, new Rect(0, 0, 2, 256), new Vector2(0.5f, 0.5f), 100);
+                    }
                 }
                 return gradient;
             }
+        }
+
+        static Sprite Load(string name, float pixelsPerUnit)
+        {
+            var texture = Resources.Load<Texture2D>("Art/" + name);
+            if (texture == null) return null;
+            return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height),
+                new Vector2(0.5f, 0.5f), pixelsPerUnit);
         }
 
         static Sprite MakeCircle()

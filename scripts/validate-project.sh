@@ -15,6 +15,16 @@ required=(
   Assets/Scripts/GameHud.cs
   Assets/Scripts/ProceduralArt.cs
   Assets/Scripts/SoundFx.cs
+  Assets/SkyDodge/Framework/GameTuning.cs
+  Assets/SkyDodge/Framework/GameTuning.cs.meta
+  Assets/Resources/GameTuning.asset
+  Assets/Resources/GameTuning.asset.meta
+  Assets/Resources/Art/ship.png
+  Assets/Resources/Art/meteor.png
+  Assets/Resources/Art/gem.png
+  Assets/Resources/Art/star.png
+  Assets/Resources/Art/block.png
+  Assets/Resources/Art/background.png
   Assets/Editor/BuildScript.cs
 )
 
@@ -35,8 +45,8 @@ head -2 Assets/Scenes/Game.unity | grep -q '%YAML 1.1' || fail 'scene is not val
 grep -q 'Assets/Scenes/Game.unity' ProjectSettings/EditorBuildSettings.asset || fail 'scene is not in build settings'
 grep -q 'SkyDodgeGame' Assets/Scripts/GameBootstrap.cs || fail 'bootstrap does not start the game'
 
-scripts=$(find Assets/Scripts Assets/Editor -name '*.cs' | wc -l | tr -d ' ')
-metas=$(find Assets/Scripts Assets/Editor -name '*.cs.meta' | wc -l | tr -d ' ')
+scripts=$(find Assets/Scripts Assets/Editor Assets/SkyDodge -name '*.cs' | wc -l | tr -d ' ')
+metas=$(find Assets/Scripts Assets/Editor Assets/SkyDodge -name '*.cs.meta' | wc -l | tr -d ' ')
 [ "$scripts" = "$metas" ] || fail "C# scripts ($scripts) and meta files ($metas) do not match"
 
 echo "Unity project validated: $scripts C# scripts, scene registered, packages present."

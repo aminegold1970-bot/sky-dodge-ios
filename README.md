@@ -1,50 +1,63 @@
-# Sky Dodge — Unity iPhone game
+# Sky Dodge — real Unity iPhone game
 
-A real, playable 2D iOS game in a complete Unity 2022.3 LTS project. No downloaded art or audio: every sprite, the starfield and all sound effects are generated in C# at runtime.
+A complete Unity 2022.3 LTS project that builds a **real Unity iOS player**. Only the Unity Editor can generate the Xcode project and embed `UnityFramework.framework`, so CI uses GameCI with a Unity license and then packages the result on macOS.
 
 ## The game
 
 - **Goal:** survive the meteor shower and score as high as you can.
 - **Controls:** drag/touch anywhere to steer the ship left and right. Tap to start and to restart.
 - **Loop:** dodge red meteors, collect gold gems (`+10`), gain `+1` per second alive. You have 3 lives. Speed and spawn rate ramp up with your score. Best score is saved in `PlayerPrefs`.
-- **Feedback:** hit flashes, synthesized coin/hit/start tones, portrait-only layout with safe-area friendly uGUI.
+- **Feedback:** hit flashes, synthesized coin/hit/start tones, portrait-only uGUI layout.
+
+All tuning values live in a real Unity `ScriptableObject` asset (`Assets/Resources/GameTuning.asset`), and the sprites are real PNG textures under `Assets/Resources/Art/` with procedural fallbacks.
 
 ## Repository layout
 
 ```
-Assets/Scenes/Game.unity     minimal scene, registered for builds
-Assets/Scripts/              gameplay, procedural art, audio and HUD
-Assets/Editor/BuildScript.cs optional "Tools > Sky Dodge > Build iOS" menu
-Packages/manifest.json       packages (uGUI + core modules)
-ProjectSettings/             Unity 2022.3.22f1 player settings, portrait iOS
-.github/workflows/           GitHub Actions iOS build
-scripts/validate-project.sh  structure check that runs in CI
+Assets/Scenes/Game.unity                 scene registered for builds
+Assets/Scripts/                          gameplay, art loader, audio, HUD
+Assets/SkyDodge/Framework/GameTuning.cs  ScriptableObject framework config
+Assets/Resources/GameTuning.asset        editable tuning asset
+Assets/Resources/Art/*.png               ship, meteor, gem, star, background textures
+Assets/Editor/BuildScript.cs             "Tools > Sky Dodge > Build iOS" menu
+Packages/manifest.json                   uGUI + core modules
+ProjectSettings/                         Unity 2022.3.22f1, portrait iOS settings
+.github/workflows/build-ios.yml           Unity -> Xcode -> IPA pipeline
+scripts/validate-project.sh              structure check that runs in CI
+docs/ios-signing.md                      license + Apple signing setup
 ```
 
 ## Open it in Unity
 
 1. Install Unity **2022.3.22f1** with the **iOS Build Support** module.
 2. Open this repository root as the project folder.
-3. Open `Assets/Scenes/Game.unity` and press Play. The `[RuntimeInitializeOnLoadMethod]` bootstrap builds the whole game even from an empty scene.
+3. Open `Assets/Scenes/Game.unity` and press Play. The `[RuntimeInitializeOnLoadMethod]` bootstrap builds the game even from an empty scene.
 4. To produce an Xcode project locally, use **Tools → Sky Dodge → Build iOS** (output: `build/iOS`).
 
-## GitHub Actions iOS build
+## GitHub Actions: real Unity IPA
 
-`.github/workflows/build-ios.yml` runs on every push, pull request and manual dispatch and **always produces an IPA**:
+`.github/workflows/build-ios.yml` runs on pushes to `main`, pull requests and manual dispatch:
 
-1. `validate` checks the project structure and package manifest.
-2. `build-xcode` uses [GameCI unity-builder](https://game.ci/docs/github/builder) to build the registered Unity scene for `iOS` when a Unity license secret exists.
-3. `build-unity-ipa` signs that Xcode project on a macOS runner when Apple signing secrets exist (`SkyDodge-signed.ipa`).
-4. `build-native-ipa` always builds `Native/` — a SpriteKit port of the same game — on `macos-14` with `CODE_SIGNING_ALLOWED=NO` and packages `SkyDodge-unsigned.ipa`.
-5. `publish-release` attaches every IPA produced in the run to a GitHub Release (`skydodge-<run number>`).
+1. `validate` checks the Unity project structure, scripts, tuning asset and PNG textures.
+2. `build-xcode` uses [GameCI unity-builder](https://game.ci/docs/github/builder) to build the registered Unity scene for `iOS`. **It fails clearly if no Unity license is configured — no substitute IPA is produced.**
+3. `build-unity-ipa` downloads the Unity-generated Xcode project, builds it on `macos-latest`, and verifies that `UnityFramework.framework` is inside the `.app` before packaging `SkyDodge-unity-unsigned.ipa`.
+4. If Apple signing secrets exist, it also exports `SkyDodge-unity-signed.ipa`.
+5. `publish-release` attaches the Unity IPA(s) to a GitHub Release (`skydodge-unity-<run number>`).
 
-No secrets are needed to get the **unsigned** IPA. It is intended for sideloading on a jailbroken device (AppSync Unified / TrollStore); App Store or non-jailbroken installation requires the signed variant.
+### Required secret
 
-### Enabling the signed Unity IPA
+Add one of these in **Settings → Secrets and variables → Actions**:
 
-Add secrets in **Settings → Secrets and variables → Actions → New repository secret**. Full export commands are in [`docs/ios-signing.md`](docs/ios-signing.md).
+- `UNITY_LICENSE` — Unity Personal license `.ulf` contents, **or**
+- `UNITY_SERIAL` + `UNITY_EMAIL` + `UNITY_PASSWORD` — Unity Pro.
 
-- **Unity:** `UNITY_LICENSE` (Personal `.ulf`) **or** `UNITY_SERIAL` + `UNITY_EMAIL` + `UNITY_PASSWORD` (Pro).
-- **Apple:** `APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE`, `APPLE_TEAM_ID`, `APPLE_PROFILE_NAME`.
+See [`docs/ios-signing.md`](docs/ios-signing.md) for how to obtain the license file.
 
-IPAs are build outputs, so they are delivered as run artifacts and Release assets rather than committed to source control.
+### Optional signing secrets
+
+For an IPA installable on a non-jailbroken iPhone or submitable to TestFlight/App Store, also add:
+
+- `APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`
+- `APPLE_PROVISIONING_PROFILE`, `APPLE_TEAM_ID`, `APPLE_PROFILE_NAME`
+
+The unsigned IPA is sideload-ready for a jailbroken device. IPAs are build outputs, so they are delivered as run artifacts and Release assets rather than committed to source control.
