@@ -87,7 +87,7 @@ jobs:
     name: Sign Unity IPA (needs Apple secrets)
     needs: build-xcode
     if: needs.build-xcode.outputs.built == 'true'
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Detect signing secrets
         id: signing
@@ -187,7 +187,7 @@ jobs:
   build-native-ipa:
     name: Build unsigned sideload IPA
     needs: validate
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
