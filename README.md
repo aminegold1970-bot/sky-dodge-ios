@@ -30,22 +30,17 @@ scripts/validate-project.sh  structure check that runs in CI
 
 ## GitHub Actions iOS build
 
-`.github/workflows/build-ios.yml` runs on every push and pull request:
+`.github/workflows/build-ios.yml` runs on every push, pull request and manual dispatch:
 
-1. `validate` checks the project structure and package manifest (no Unity license needed).
-2. `build-ios` uses [GameCI unity-builder](https://game.ci/docs/github/builder) to build the registered scene for `iOS` with the version pinned in `ProjectVersion.txt`, then uploads the generated **Xcode project** as the `SkyDodge-iOS-Xcode` artifact.
+1. `validate` checks the project structure and package manifest (no license needed).
+2. `build-xcode` uses [GameCI unity-builder](https://game.ci/docs/github/builder) to build the registered scene for `iOS` with the version pinned in `ProjectVersion.txt`, then uploads `build/iOS` as the `SkyDodge-iOS-Xcode` artifact.
+3. `build-ipa` runs on a macOS runner, imports your Apple signing material, archives with `xcodebuild`, and uploads `SkyDodge.ipa` as an artifact **and** attaches it to a GitHub Release (`skydodge-<run number>`).
 
-### Enabling the actual Unity build
+### Enabling the build
 
-Unity requires a license inside CI. Add **Actions secrets** in this repository (Settings → Secrets and variables → Actions → New repository secret):
+Both a Unity license and Apple signing secrets are required. Add them in **Settings → Secrets and variables → Actions → New repository secret**. The complete list and export commands are in [`docs/ios-signing.md`](docs/ios-signing.md).
 
-- **Unity Personal:** `UNITY_LICENSE` (the license `.ulf` file contents). See [GameCI activation](https://game.ci/docs/github/activation).
-- **Unity Pro / serial:** `UNITY_SERIAL`, `UNITY_EMAIL`, `UNITY_PASSWORD`.
+- **Unity:** `UNITY_LICENSE` (Personal `.ulf`) **or** `UNITY_SERIAL` + `UNITY_EMAIL` + `UNITY_PASSWORD` (Pro).
+- **Apple:** `APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE`, `APPLE_TEAM_ID`, `APPLE_PROFILE_NAME`.
 
-Optional: `UNITY_EMAIL` and `UNITY_PASSWORD` are also useful with Personal for license reactivation.
-
-Without one of those secret sets the workflow still passes: it reports a notice and skips only the Unity build step. Add the secrets and re-run the workflow — the Xcode project will then be attached to the run.
-
-### From Xcode project to .ipa
-
-Download the artifact, open `Unity-iPhone.xcodeproj` on a Mac with Xcode, choose your team/signing, and archive. GameCI's Linux build produces the Xcode project; signing and App Store upload need your Apple developer credentials.
+Without them the workflow still passes and reports a notice. With them, re-run the workflow and download the IPA from the run artifacts or the Releases page. An IPA is a signed build output, so it is delivered as a Release asset rather than committed to source control.
