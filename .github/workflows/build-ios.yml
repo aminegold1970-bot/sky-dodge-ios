@@ -1,0 +1,84 @@
+name: Build iOS game
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Unity project
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check project structure
+        run: bash scripts/validate-project.sh
+
+  build-ios:
+    name: Build iOS Xcode project
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Unity license
+        id: license
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ]; then
+            echo "mode=personal" >> "$GITHUB_OUTPUT"
+            echo "Unity Personal license found."
+          elif [ -n "$UNITY_SERIAL" ]; then
+            echo "mode=serial" >> "$GITHUB_OUTPUT"
+            echo "Unity serial license found."
+          else
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "::notice::iOS build skipped: add UNITY_LICENSE (Personal) or UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD (Pro) to this repository's Actions secrets."
+          fi
+
+      - name: Cache Unity Library
+        if: steps.license.outputs.mode != 'none'
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-iOS-
+
+      - name: Build iOS (Unity Personal)
+        if: steps.license.outputs.mode == 'personal'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: iOS
+          unityVersion: auto
+          versioning: Semantic
+
+      - name: Build iOS (Unity Pro / serial)
+        if: steps.license.outputs.mode == 'serial'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          targetPlatform: iOS
+          unityVersion: auto
+          versioning: Semantic
+
+      - name: Upload Xcode project
+        if: steps.license.outputs.mode != 'none'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkyDodge-iOS-Xcode
+          path: build/iOS
+          if-no-files-found: warn
