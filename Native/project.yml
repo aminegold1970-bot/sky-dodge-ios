@@ -13,9 +13,9 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: Native/Sources
+      - path: Sources
     info:
-      path: Native/Info.plist
+      path: Info.plist
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.aminegold1970.skydodge
       PRODUCT_NAME: SkyDodge
