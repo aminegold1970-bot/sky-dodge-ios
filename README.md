@@ -30,17 +30,21 @@ scripts/validate-project.sh  structure check that runs in CI
 
 ## GitHub Actions iOS build
 
-`.github/workflows/build-ios.yml` runs on every push, pull request and manual dispatch:
+`.github/workflows/build-ios.yml` runs on every push, pull request and manual dispatch and **always produces an IPA**:
 
-1. `validate` checks the project structure and package manifest (no license needed).
-2. `build-xcode` uses [GameCI unity-builder](https://game.ci/docs/github/builder) to build the registered scene for `iOS` with the version pinned in `ProjectVersion.txt`, then uploads `build/iOS` as the `SkyDodge-iOS-Xcode` artifact.
-3. `build-ipa` runs on a macOS runner, imports your Apple signing material, archives with `xcodebuild`, and uploads `SkyDodge.ipa` as an artifact **and** attaches it to a GitHub Release (`skydodge-<run number>`).
+1. `validate` checks the project structure and package manifest.
+2. `build-xcode` uses [GameCI unity-builder](https://game.ci/docs/github/builder) to build the registered Unity scene for `iOS` when a Unity license secret exists.
+3. `build-unity-ipa` signs that Xcode project on a macOS runner when Apple signing secrets exist (`SkyDodge-signed.ipa`).
+4. `build-native-ipa` always builds `Native/` — a SpriteKit port of the same game — on `macos-14` with `CODE_SIGNING_ALLOWED=NO` and packages `SkyDodge-unsigned.ipa`.
+5. `publish-release` attaches every IPA produced in the run to a GitHub Release (`skydodge-<run number>`).
 
-### Enabling the build
+No secrets are needed to get the **unsigned** IPA. It is intended for sideloading on a jailbroken device (AppSync Unified / TrollStore); App Store or non-jailbroken installation requires the signed variant.
 
-Both a Unity license and Apple signing secrets are required. Add them in **Settings → Secrets and variables → Actions → New repository secret**. The complete list and export commands are in [`docs/ios-signing.md`](docs/ios-signing.md).
+### Enabling the signed Unity IPA
+
+Add secrets in **Settings → Secrets and variables → Actions → New repository secret**. Full export commands are in [`docs/ios-signing.md`](docs/ios-signing.md).
 
 - **Unity:** `UNITY_LICENSE` (Personal `.ulf`) **or** `UNITY_SERIAL` + `UNITY_EMAIL` + `UNITY_PASSWORD` (Pro).
 - **Apple:** `APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE`, `APPLE_TEAM_ID`, `APPLE_PROFILE_NAME`.
 
-Without them the workflow still passes and reports a notice. With them, re-run the workflow and download the IPA from the run artifacts or the Releases page. An IPA is a signed build output, so it is delivered as a Release asset rather than committed to source control.
+IPAs are build outputs, so they are delivered as run artifacts and Release assets rather than committed to source control.

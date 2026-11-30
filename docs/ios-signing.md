@@ -1,6 +1,8 @@
-# Getting a real `.ipa` from CI
+# Getting an `.ipa` from CI
 
-An `.ipa` is a **signed** archive. GitHub Actions cannot create one from this repository alone: it needs (1) a Unity license to generate the Xcode project and (2) your Apple signing material to sign it. Neither can be invented by the workflow, and secrets are never committed to the repo.
+Every workflow run produces **`SkyDodge-unsigned.ipa`** from the SpriteKit port in `Native/` — no secrets required. It is an unsigned, sideload-ready archive for a jailbroken device (AppSync Unified / TrollStore).
+
+A **signed** `.ipa` that can be installed on a normal iPhone or submitted to TestFlight/App Store needs (1) a Unity license to generate the Unity Xcode project and (2) your Apple signing material. Neither can be invented by the workflow, and secrets are never committed to the repo.
 
 ## 1. Unity license (to generate the Xcode project)
 
@@ -38,12 +40,14 @@ If you change the bundle ID in Unity, also update `APPLE_BUNDLE_ID` and the prof
 Push a commit or use **Actions → Build iOS game → Run workflow**. The pipeline is:
 
 1. `Validate Unity project` — no license needed.
-2. `Build iOS Xcode project` — GameCI builds `build/iOS` (needs a Unity license secret).
-3. `Sign and package IPA` — macOS runner imports the cert/profile, runs `xcodebuild archive` + `exportArchive`, and produces `SkyDodge.ipa`.
+2. `Build iOS Xcode project (Unity)` — GameCI builds `build/iOS` (needs a Unity license secret).
+3. `Sign Unity IPA` — macOS runner imports the cert/profile, runs `xcodebuild archive` + `exportArchive`, and produces `SkyDodge-signed.ipa`.
+4. `Build unsigned sideload IPA` — always builds `Native/` with XcodeGen + `xcodebuild` and produces `SkyDodge-unsigned.ipa`.
+5. `Publish IPA to GitHub Release` — attaches every IPA from the run.
 
 Outputs:
 
-- **Actions artifact** `SkyDodge-iOS-IPA` (retained per workflow run).
-- **GitHub Release** `skydodge-<run number>` with `SkyDodge.ipa` attached — this is the file you can download from the repo's Releases page.
+- **Actions artifacts** `SkyDodge-iOS-IPA-signed` and/or `SkyDodge-iOS-IPA-unsigned`.
+- **GitHub Release** `skydodge-<run number>` with the IPA assets attached — download them from the repo's Releases page.
 
-An IPA is a build output, not source, so it is intentionally not committed to `main`; the Release/artifact is the right place for it.
+IPAs are build outputs, not source, so they are intentionally not committed to `main`.

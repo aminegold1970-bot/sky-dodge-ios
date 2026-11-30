@@ -1,0 +1,25 @@
+name: SkyDodgeNative
+options:
+  bundleIdPrefix: com.aminegold1970
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  SWIFT_VERSION: "5.0"
+  CODE_SIGNING_ALLOWED: "NO"
+  CODE_SIGN_IDENTITY: ""
+  TARGETED_DEVICE_FAMILY: "1"
+targets:
+  SkyDodgeNative:
+    type: application
+    platform: iOS
+    sources:
+      - path: Native/Sources
+    info:
+      path: Native/Info.plist
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.aminegold1970.skydodge
+      PRODUCT_NAME: SkyDodge
+      CODE_SIGNING_ALLOWED: "NO"
+      CODE_SIGNING_REQUIRED: "NO"
+      CODE_SIGN_IDENTITY: ""
+      PROVISIONING_PROFILE_SPECIFIER: ""

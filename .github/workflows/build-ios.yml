@@ -18,7 +18,7 @@ jobs:
         run: bash scripts/validate-project.sh
 
   build-xcode:
-    name: Build iOS Xcode project
+    name: Build iOS Xcode project (Unity)
     needs: validate
     runs-on: ubuntu-latest
     outputs:
@@ -36,13 +36,11 @@ jobs:
         run: |
           if [ -n "$UNITY_LICENSE" ]; then
             echo "mode=personal" >> "$GITHUB_OUTPUT"
-            echo "Unity Personal license found."
           elif [ -n "$UNITY_SERIAL" ]; then
             echo "mode=serial" >> "$GITHUB_OUTPUT"
-            echo "Unity serial license found."
           else
             echo "mode=none" >> "$GITHUB_OUTPUT"
-            echo "::notice::Unity build skipped: add UNITY_LICENSE or UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD to this repository's Actions secrets."
+            echo "::notice::Unity Xcode build skipped: add UNITY_LICENSE or UNITY_SERIAL to build the Unity variant. The unsigned IPA job still runs."
           fi
 
       - name: Cache Unity Library
@@ -85,13 +83,11 @@ jobs:
           path: build/iOS
           if-no-files-found: error
 
-  build-ipa:
-    name: Sign and package IPA
+  build-unity-ipa:
+    name: Sign Unity IPA (needs Apple secrets)
     needs: build-xcode
     if: needs.build-xcode.outputs.built == 'true'
     runs-on: macos-14
-    permissions:
-      contents: write
     steps:
       - name: Detect signing secrets
         id: signing
@@ -103,10 +99,9 @@ jobs:
         run: |
           if [ -n "$CERT" ] && [ -n "$PROFILE" ] && [ -n "$TEAM" ] && [ -n "$NAME" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "Apple signing secrets found."
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::IPA packaging skipped: add APPLE_CERTIFICATE_P12, APPLE_CERTIFICATE_PASSWORD, APPLE_PROVISIONING_PROFILE, APPLE_TEAM_ID and APPLE_PROFILE_NAME to this repository's Actions secrets. See docs/ios-signing.md."
+            echo "::notice::Signed Unity IPA skipped: add Apple signing secrets (see docs/ios-signing.md)."
           fi
 
       - name: Download Xcode project
@@ -116,7 +111,7 @@ jobs:
           name: SkyDodge-iOS-Xcode
           path: xcode
 
-      - name: Import signing certificate and provisioning profile
+      - name: Import signing material
         if: steps.signing.outputs.ready == 'true'
         env:
           CERT_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12 }}
@@ -136,7 +131,7 @@ jobs:
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
           printf '%s' "$PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/skydodge.mobileprovision"
 
-      - name: Archive and export IPA
+      - name: Archive and export signed IPA
         if: steps.signing.outputs.ready == 'true'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -152,7 +147,6 @@ jobs:
             -scheme Unity-iPhone \
             -configuration Release \
             -archivePath "$ARCHIVE" \
-            -allowProvisioningUpdates \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="Apple Distribution" \
             PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
@@ -175,31 +169,90 @@ jobs:
           xcodebuild -exportArchive \
             -archivePath "$ARCHIVE" \
             -exportPath "$EXPORT" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -allowProvisioningUpdates
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
           IPA=$(find "$EXPORT" -name '*.ipa' -print -quit)
-          [ -n "$IPA" ] || { echo "::error::No .ipa produced"; exit 1; }
+          [ -n "$IPA" ] || { echo "::error::No signed .ipa produced"; exit 1; }
           mkdir -p output
-          cp "$IPA" "output/SkyDodge.ipa"
-          ls -lh output/SkyDodge.ipa
+          cp "$IPA" output/SkyDodge-signed.ipa
+          ls -lh output/SkyDodge-signed.ipa
 
-      - name: Upload IPA artifact
+      - name: Upload signed IPA
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: SkyDodge-iOS-IPA
-          path: output/SkyDodge.ipa
+          name: SkyDodge-iOS-IPA-signed
+          path: output/SkyDodge-signed.ipa
           if-no-files-found: error
 
-      - name: Publish IPA to GitHub Release
-        if: steps.signing.outputs.ready == 'true' && github.event_name != 'pull_request'
+  build-native-ipa:
+    name: Build unsigned sideload IPA
+    needs: validate
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec Native/project.yml --project Native/SkyDodgeNative.xcodeproj
+
+      - name: Build and package IPA
+        env:
+          DERIVED: ${{ runner.temp }}/derived
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Native/SkyDodgeNative.xcodeproj \
+            -scheme SkyDodgeNative \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$DERIVED" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+          APP=$(find "$DERIVED" -type d -name 'SkyDodge.app' -print -quit)
+          if [ -z "$APP" ]; then APP=$(find "$DERIVED" -type d -name '*.app' -print -quit); fi
+          [ -n "$APP" ] || { echo "::error::No .app produced"; exit 1; }
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -q -r SkyDodge-unsigned.ipa Payload
+          ls -lh SkyDodge-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkyDodge-iOS-IPA-unsigned
+          path: SkyDodge-unsigned.ipa
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish IPA to GitHub Release
+    needs: [validate, build-unity-ipa, build-native-ipa]
+    if: always() && needs.validate.result == 'success' && needs.build-native-ipa.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create release with IPA assets
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: skydodge-${{ github.run_number }}
           TARGET: ${{ github.sha }}
         run: |
-          gh release create "$TAG" output/SkyDodge.ipa \
+          set -euo pipefail
+          files=()
+          while IFS= read -r -d '' f; do files+=("$f"); done < <(find artifacts -type f -name '*.ipa' -print0)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::No IPA artifacts found"; exit 1; }
+          printf 'Attaching: %s\n' "${files[@]}"
+          gh release create "$TAG" "${files[@]}" \
             --target "$TARGET" \
             --title "Sky Dodge IPA (build ${{ github.run_number }})" \
-            --notes "Signed IPA generated by GitHub Actions from commit ${{ github.sha }}. Install with Apple Device Support, TestFlight (app-store method), or your MDM." \
-            || gh release upload "$TAG" output/SkyDodge.ipa --clobber
+            --notes "Build from commit ${{ github.sha }}. 'unsigned' is sideload-ready (AppSync/TrollStore); 'signed' appears only when Apple secrets are configured." \
+            || gh release upload "$TAG" "${files[@]}" --clobber
