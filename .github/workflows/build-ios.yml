@@ -195,7 +195,7 @@ jobs:
         run: brew install xcodegen
 
       - name: Generate Xcode project
-        run: xcodegen generate --spec Native/project.yml --project Native/SkyDodgeNative.xcodeproj
+        run: xcodegen generate --spec Native/project.yml --project Native
 
       - name: Build and package IPA
         env:
