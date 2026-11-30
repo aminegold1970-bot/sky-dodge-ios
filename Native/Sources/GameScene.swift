@@ -17,7 +17,7 @@ final class GameScene: SKScene {
     private var score = 0
     private var lives = 3
     private var best = 0
-    private var speed: CGFloat = 220
+    private var fallSpeed: CGFloat = 220
     private var spawnTimer: TimeInterval = 0
     private var scoreTimer: TimeInterval = 0
     private var lastTime: TimeInterval = 0
@@ -106,7 +106,7 @@ final class GameScene: SKScene {
             updateLabels()
         }
 
-        speed = 220 + min(CGFloat(score) * 3, 300)
+        fallSpeed = 220 + min(CGFloat(score) * 3, 300)
         spawnTimer -= dt
         if spawnTimer <= 0 {
             spawnTimer = max(0.42, 1.05 - Double(score) * 0.0055) * Double.random(in: 0.8...1.2)
@@ -169,7 +169,7 @@ final class GameScene: SKScene {
     private func move(_ list: inout [SKShapeNode], _ dt: TimeInterval, dangerous: Bool) {
         for index in stride(from: list.count - 1, through: 0, by: -1) {
             let node = list[index]
-            node.position.y -= speed * CGFloat(dt)
+            node.position.y -= fallSpeed * CGFloat(dt)
 
             let radius = dangerous ? node.frame.width / 2 + 14 : 28
             if hypot(node.position.x - player.position.x, node.position.y - player.position.y) < radius {
@@ -209,7 +209,7 @@ final class GameScene: SKScene {
         gems.removeAll()
         score = 0
         lives = 3
-        speed = 220
+        fallSpeed = 220
         spawnTimer = 0.6
         scoreTimer = 0
         player.position = CGPoint(x: size.width / 2, y: 90)
